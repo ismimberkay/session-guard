@@ -1,0 +1,428 @@
+<ui:FluentWindow x:Class="SessionGuard.UI.MainWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 Title="SessionGuard"
+                 Width="940"
+                 Height="660"
+                 MinWidth="760"
+                 MinHeight="540"
+                 WindowStartupLocation="CenterScreen"
+                 ExtendsContentIntoTitleBar="True"
+                 WindowBackdropType="Mica"
+                 WindowCornerPreference="Round"
+                 Icon="pack://application:,,,/Assets/app.ico">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Native Fluent Title Bar -->
+        <ui:TitleBar x:Name="RootTitleBar"
+                     Grid.Row="0"
+                     Title="SessionGuard"
+                     Height="42">
+            <ui:TitleBar.Icon>
+                <ui:ImageIcon Source="pack://application:,,,/Assets/app.ico"
+                              Width="18"
+                              Height="18" />
+            </ui:TitleBar.Icon>
+        </ui:TitleBar>
+
+        <!-- Main Desktop Shell: Left Sidebar + Right Content -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="216" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Left Navigation Rail -->
+            <Border Grid.Column="0"
+                    Background="#14FFFFFF"
+                    BorderBrush="#1AFFFFFF"
+                    BorderThickness="0,1,1,0"
+                    Padding="12,14,12,14">
+                <DockPanel LastChildFill="False">
+                    <StackPanel DockPanel.Dock="Top">
+                        <TextBlock Text="ÇALIŞMA ALANI"
+                                   FontSize="11"
+                                   FontWeight="SemiBold"
+                                   Foreground="#7AFFFFFF"
+                                   Margin="10,0,0,8" />
+
+                        <ui:Button x:Name="NavSessionsBtn"
+                                   Content="Oturumlar"
+                                   Icon="{ui:SymbolIcon History24}"
+                                   HorizontalAlignment="Stretch"
+                                   HorizontalContentAlignment="Left"
+                                   Height="38"
+                                   Margin="0,0,0,4"
+                                   Appearance="Secondary"
+                                   Click="NavSessionsBtn_Click" />
+
+                        <ui:Button x:Name="NavSettingsBtn"
+                                   Content="Ayarlar &amp; Kara Liste"
+                                   Icon="{ui:SymbolIcon Settings24}"
+                                   HorizontalAlignment="Stretch"
+                                   HorizontalContentAlignment="Left"
+                                   Height="38"
+                                   Margin="0,0,0,4"
+                                   Appearance="Transparent"
+                                   Click="NavSettingsBtn_Click" />
+
+                        <ui:Button x:Name="NavJsonBtn"
+                                   Content="JSON Kaydı"
+                                   Icon="{ui:SymbolIcon Code24}"
+                                   HorizontalAlignment="Stretch"
+                                   HorizontalContentAlignment="Left"
+                                   Height="38"
+                                   Appearance="Transparent"
+                                   Click="NavJsonBtn_Click" />
+                    </StackPanel>
+
+                    <!-- Bottom Pinned Quick Actions -->
+                    <StackPanel DockPanel.Dock="Bottom">
+                        <Border Background="#12FFFFFF"
+                                BorderBrush="#1AFFFFFF"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="10,8"
+                                Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="Koruma Aktif"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           Foreground="#6EE7B7" />
+                                <TextBlock x:Name="SidebarLastSavedText"
+                                           Text="Son kayıt: —"
+                                           FontSize="11.5"
+                                           Foreground="#A8FFFFFF"
+                                           Margin="0,2,0,0"
+                                           TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </Border>
+
+                        <ui:Button x:Name="SidebarSnapshotBtn"
+                                   Content="Şimdi Yedekle"
+                                   Icon="{ui:SymbolIcon Save24}"
+                                   Appearance="Primary"
+                                   HorizontalAlignment="Stretch"
+                                   Height="36"
+                                   Margin="0,0,0,6"
+                                   Click="SnapshotNow_Click" />
+
+                        <ui:Button Content="Kayıt Klasörünü Aç"
+                                   Icon="{ui:SymbolIcon FolderOpen24}"
+                                   Appearance="Secondary"
+                                   HorizontalAlignment="Stretch"
+                                   Height="34"
+                                   Click="OpenFolder_Click" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- Right Content Area -->
+            <Border Grid.Column="1"
+                    BorderBrush="#1AFFFFFF"
+                    BorderThickness="0,1,0,0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Inline Dismissible Notification (Auto-clears on tab switch) -->
+                    <ui:InfoBar x:Name="InlineNoticeBar"
+                                Grid.Row="0"
+                                Margin="22,14,22,0"
+                                IsOpen="False"
+                                IsClosable="True"
+                                Severity="Success" />
+
+                    <!-- VIEW 0: SESSIONS / RESTORE -->
+                    <Grid x:Name="SessionsView"
+                          Grid.Row="1"
+                          Visibility="Visible">
+                        <Grid.RenderTransform>
+                            <TranslateTransform />
+                        </Grid.RenderTransform>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <!-- Header + Snapshot Selector -->
+                        <Grid Grid.Row="0" Margin="22,18,22,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                <TextBlock x:Name="SessionsHeading"
+                                           Text="Oturum Kurtarma"
+                                           FontSize="22"
+                                           FontWeight="SemiBold" />
+                                <TextBlock x:Name="SessionsSubheading"
+                                           Text="Yükleniyor..."
+                                           FontSize="12.5"
+                                           Foreground="#9AFFFFFF"
+                                           TextWrapping="Wrap"
+                                           Margin="0,3,0,0" />
+                            </StackPanel>
+                            <ComboBox x:Name="SnapshotCombo"
+                                      Grid.Column="1"
+                                      Width="235"
+                                      VerticalAlignment="Center"
+                                      SelectionChanged="SnapshotCombo_SelectionChanged" />
+                        </Grid>
+
+                        <!-- Unexpected Shutdown Banner + Selection Toolbar -->
+                        <StackPanel Grid.Row="1" Margin="22,0,22,10">
+                            <ui:InfoBar x:Name="ShutdownWarningBar"
+                                        Title="Beklenmeyen kapanma tespit edildi"
+                                        Message="Elektrik kesintisi veya ani kapanma sonrası son oturumun hazır. Geri yüklemek istediğin pencereleri seçebilirsin."
+                                        Severity="Warning"
+                                        IsOpen="False"
+                                        IsClosable="True"
+                                        Margin="0,0,0,10" />
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="SelectedCountText"
+                                           Grid.Column="0"
+                                           Text="0 / 0 öğe seçili"
+                                           FontSize="12.5"
+                                           Foreground="#A0FFFFFF"
+                                           VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <ui:Button Content="Tümünü Seç"
+                                               Appearance="Transparent"
+                                               Padding="8,4"
+                                               FontSize="12"
+                                               Click="SelectAll_Click" />
+                                    <ui:Button Content="Temizle"
+                                               Appearance="Transparent"
+                                               Padding="8,4"
+                                               FontSize="12"
+                                               Click="SelectNone_Click" />
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+
+                        <!-- Scrollable Monitor Groups -->
+                        <ScrollViewer Grid.Row="2"
+                                      VerticalScrollBarVisibility="Auto"
+                                      Padding="22,0,26,12">
+                            <StackPanel x:Name="MonitorsPanel" />
+                        </ScrollViewer>
+
+                        <!-- Bottom Restore Action Bar -->
+                        <Border Grid.Row="3"
+                                Background="#14FFFFFF"
+                                BorderBrush="#1AFFFFFF"
+                                BorderThickness="0,1,0,0"
+                                Padding="22,12">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="RestoreStatusText"
+                                           Grid.Column="0"
+                                           Text="Seçili pencereler eski monitör ve koordinatlarında açılacak."
+                                           FontSize="12.5"
+                                           Foreground="#A8FFFFFF"
+                                           VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis"
+                                           Margin="0,0,16,0" />
+                                <ui:Button x:Name="RestoreSelectedBtn"
+                                           Grid.Column="1"
+                                           Content="Seçilenleri Geri Yükle"
+                                           Icon="{ui:SymbolIcon ArrowCounterclockwise24}"
+                                           Appearance="Primary"
+                                           HorizontalAlignment="Right"
+                                           Height="36"
+                                           Padding="16,0"
+                                           Click="RestoreSelected_Click" />
+                            </Grid>
+                        </Border>
+                    </Grid>
+
+                    <!-- VIEW 1: SETTINGS & BLACKLIST -->
+                    <ScrollViewer x:Name="SettingsView"
+                                  Grid.Row="1"
+                                  Visibility="Collapsed"
+                                  VerticalScrollBarVisibility="Auto"
+                                  Padding="22,18,26,22">
+                        <ScrollViewer.RenderTransform>
+                            <TranslateTransform />
+                        </ScrollViewer.RenderTransform>
+                        <StackPanel>
+                            <TextBlock Text="Ayarlar &amp; Kara Liste"
+                                       FontSize="22"
+                                       FontWeight="SemiBold"
+                                       Margin="0,0,0,14" />
+
+                            <ui:CardControl Icon="{ui:SymbolIcon Timer24}" Margin="0,0,0,8">
+                                <ui:CardControl.Header>
+                                    <StackPanel Margin="0,0,14,0">
+                                        <TextBlock Text="Kayıt Aralığı (dakika)" FontSize="14" FontWeight="Medium" TextWrapping="Wrap" />
+                                        <TextBlock Text="Açık pencerelerin otomatik olarak JSON'a yazılma sıklığı" FontSize="12" Foreground="#9AFFFFFF" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </ui:CardControl.Header>
+                                <ui:NumberBox x:Name="IntervalNumberBox"
+                                              Width="140"
+                                              Minimum="1"
+                                              Maximum="120"
+                                              SmallChange="1"
+                                              MaxDecimalPlaces="0"
+                                              ClearButtonEnabled="False"
+                                              SpinButtonPlacementMode="Inline"
+                                              ValueChanged="SettingNumeric_ValueChanged" />
+                            </ui:CardControl>
+
+                            <ui:CardControl Icon="{ui:SymbolIcon Storage24}" Margin="0,0,0,8">
+                                <ui:CardControl.Header>
+                                    <StackPanel Margin="0,0,14,0">
+                                        <TextBlock Text="Ring Buffer Limiti (adet)" FontSize="14" FontWeight="Medium" TextWrapping="Wrap" />
+                                        <TextBlock Text="Saklanacak en fazla geçmiş kayıt sayısı (eskiler otomatik silinir)" FontSize="12" Foreground="#9AFFFFFF" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </ui:CardControl.Header>
+                                <ui:NumberBox x:Name="MaxSnapshotsNumberBox"
+                                              Width="140"
+                                              Minimum="1"
+                                              Maximum="100"
+                                              SmallChange="1"
+                                              MaxDecimalPlaces="0"
+                                              ClearButtonEnabled="False"
+                                              SpinButtonPlacementMode="Inline"
+                                              ValueChanged="SettingNumeric_ValueChanged" />
+                            </ui:CardControl>
+
+                            <ui:CardControl Icon="{ui:SymbolIcon Rocket24}" Margin="0,0,0,8">
+                                <ui:CardControl.Header>
+                                    <StackPanel Margin="0,0,14,0">
+                                        <TextBlock Text="Windows ile Otomatik Başlat" FontSize="14" FontWeight="Medium" TextWrapping="Wrap" />
+                                        <TextBlock Text="Bilgisayar açılışında arka planda başlar, kesinti varsa pencereyi açar" FontSize="12" Foreground="#9AFFFFFF" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </ui:CardControl.Header>
+                                <ui:ToggleSwitch x:Name="StartupToggle"
+                                                 Checked="SettingToggle_Changed"
+                                                 Unchecked="SettingToggle_Changed" />
+                            </ui:CardControl>
+
+                            <ui:CardControl Icon="{ui:SymbolIcon DismissCircle24}" Margin="0,0,0,14">
+                                <ui:CardControl.Header>
+                                    <StackPanel Margin="0,0,14,0">
+                                        <TextBlock Text="Kapatınca (X) Uygulamayı Komple Kapat" FontSize="14" FontWeight="Medium" TextWrapping="Wrap" />
+                                        <TextBlock Text="Kapalıysa X'e basınca sağ alt tepsiye iner; açıksa uygulama tamamen kapanır" FontSize="12" Foreground="#9AFFFFFF" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </ui:CardControl.Header>
+                                <ui:ToggleSwitch x:Name="CloseToExitToggle"
+                                                 Checked="SettingToggle_Changed"
+                                                 Unchecked="SettingToggle_Changed" />
+                            </ui:CardControl>
+
+                            <!-- Blacklist Card -->
+                            <ui:Card Padding="16">
+                                <StackPanel>
+                                    <TextBlock Text="Kara Liste (Yok Sayılan İşlemler)"
+                                               FontSize="14"
+                                               FontWeight="Medium"
+                                               TextWrapping="Wrap" />
+                                    <TextBlock Text="Oyunlar, sistem araçları veya tekrar açılmasını istemediğin uygulamalar"
+                                               FontSize="12"
+                                               Foreground="#9AFFFFFF"
+                                               TextWrapping="Wrap"
+                                               Margin="0,2,0,12" />
+
+                                    <Grid Margin="0,0,0,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <ui:TextBox x:Name="BlacklistInput"
+                                                    Grid.Column="0"
+                                                    PlaceholderText="İşlem adı ekle (ör. cs2, valorant, Taskmgr)..."
+                                                    KeyDown="BlacklistInput_KeyDown" />
+                                        <ui:Button Grid.Column="1"
+                                                   Content="Ekle"
+                                                   Appearance="Primary"
+                                                   Margin="8,0,0,0"
+                                                   Padding="16,0"
+                                                   Height="34"
+                                                   Click="AddBlacklist_Click" />
+                                    </Grid>
+
+                                    <WrapPanel x:Name="BlacklistWrapPanel" />
+                                </StackPanel>
+                            </ui:Card>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- VIEW 2: JSON VIEWER -->
+                    <Grid x:Name="JsonView"
+                          Grid.Row="1"
+                          Visibility="Collapsed"
+                          Margin="22,18,22,20">
+                        <Grid.RenderTransform>
+                            <TranslateTransform />
+                        </Grid.RenderTransform>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0" Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                <TextBlock Text="JSON Kaydı" FontSize="22" FontWeight="SemiBold" />
+                                <TextBlock x:Name="JsonFileLabel"
+                                           Text="Seçili kayıt yok"
+                                           FontSize="12.5"
+                                           Foreground="#9AFFFFFF"
+                                           TextTrimming="CharacterEllipsis"
+                                           Margin="0,2,0,0" />
+                            </StackPanel>
+                            <ui:Button Grid.Column="1"
+                                       Content="JSON Kopyala"
+                                       Icon="{ui:SymbolIcon Copy24}"
+                                       Appearance="Secondary"
+                                       HorizontalAlignment="Right"
+                                       VerticalAlignment="Center"
+                                       Click="CopyJson_Click" />
+                        </Grid>
+
+                        <Border Grid.Row="1"
+                                Background="#1C000000"
+                                BorderBrush="#22FFFFFF"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="12">
+                            <TextBox x:Name="JsonTextBox"
+                                     IsReadOnly="True"
+                                     Background="Transparent"
+                                     BorderThickness="0"
+                                     Foreground="#E2E8F0"
+                                     FontFamily="Cascadia Code, Consolas"
+                                     FontSize="12.5"
+                                     TextWrapping="NoWrap"
+                                     VerticalScrollBarVisibility="Auto"
+                                     HorizontalScrollBarVisibility="Auto" />
+                        </Border>
+                    </Grid>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</ui:FluentWindow>
