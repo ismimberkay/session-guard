@@ -1,8 +1,9 @@
 # SessionGuard
 
-[![Stack: .NET 6 / WPF](https://img.shields.io/badge/.NET%206-WPF%20%7C%20C%23-512BD4?style=flat-square)](#installation)
-[![Storage: Local-Only](https://img.shields.io/badge/Storage-Local--Only-16A34A?style=flat-square)](#data--privacy)
-[![Version: 1.0.0](https://img.shields.io/badge/Version-1.0.0-2563EB?style=flat-square)](#features)
+[![Stack: .NET 6 / WPF](https://img.shields.io/badge/.NET%206-WPF%20%7C%20C%23-512BD4)](#installation)
+[![Storage: Local-Only](https://img.shields.io/badge/Storage-Local--Only-16A34A)](#data--privacy)
+[![Version: v1.0.0](https://img.shields.io/badge/Version-v1.0.0-2563EB)](https://github.com/ismimberkay/session-guard/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-64748B)](#license)
 
 <p align="center">
   <a href="https://berkaymanci.cloud/"><img src="https://img.shields.io/badge/WEB-berkaymanci.cloud-0F172A?style=for-the-badge&labelColor=1E293B" alt="berkaymanci.cloud" /></a>
@@ -13,14 +14,14 @@
 
 Built with **C#**, **.NET 6**, **WPF**, **WPF-UI 3.0.5**, and native **Win32 / COM APIs**. It runs on 64-bit Windows 10 and Windows 11; all snapshots, settings, and state files are computed and stored locally under `%LocalAppData%\SessionGuard` with zero network requests.
 
-> **Quick Start:** Run `dotnet build SessionGuard.csproj -c Release` and launch `bin\Release\net6.0-windows\SessionGuard.exe`, or publish a standalone single-file `.exe` with the command in [Installation](#installation).
+> **Quick Start:** Download the standalone `SessionGuard.exe` from [GitHub Releases](https://github.com/ismimberkay/session-guard/releases/latest), or run `dotnet build SessionGuard.csproj -c Release` from source.
 
 ---
 
 ## Quick Navigation
 
 **For Users:** [Why This App?](#why-this-app) · [Installation](#installation) · [Features](#features) · [Settings & Defaults](#settings--defaults)
-**For Developers:** [Data & Privacy](#data--privacy) · [Project Structure](#project-structure) · [Known Limitations](#known-limitations)
+**For Developers:** [Data & Privacy](#data--privacy) · [Project Structure](#project-structure) · [Known Limitations](#known-limitations) · [License](#license)
 
 ---
 
@@ -39,8 +40,8 @@ Built with **C#**, **.NET 6**, **WPF**, **WPF-UI 3.0.5**, and native **Win32 / C
 1. Clone the repository and build a `Release` binary:
 
 ```bash
-git clone https://github.com/ismimberkay/SessionGuard.git
-cd SessionGuard
+git clone https://github.com/ismimberkay/session-guard.git
+cd session-guard
 dotnet build SessionGuard.csproj -c Release
 ```
 
@@ -122,9 +123,10 @@ All data stays on the local machine. Nothing leaves the machine, no telemetry is
 <summary><strong>Directory Tree</strong></summary>
 
 ```text
-SessionGuard/
+session-guard/
 ├── App.xaml                    # WPF-UI Dark theme & resource dictionaries
 ├── App.xaml.cs                 # Single-instance mutex, tray icon, timer, shutdown hook
+├── LICENSE                     # MIT License
 ├── SessionGuard.csproj         # .NET 6 WPF + WPF-UI project configuration
 ├── app.manifest                # PerMonitorV2 DPI awareness manifest
 ├── Assets/
@@ -152,3 +154,9 @@ SessionGuard/
 * **Elevated (Administrator) windows:** Running as a standard user cannot query or reposition windows launched with administrator privileges due to Windows UIPI.
 * **UWP / Microsoft Store apps:** Apps hosted inside `ApplicationFrameHost` are excluded by default because they do not launch cleanly via standard `.exe` paths.
 * **Single-instance apps already running:** Apps that focus an existing window instead of opening a new HWND wait out the `6 s` window-detection timeout during restore.
+
+---
+
+## License
+
+MIT — see [LICENSE](LICENSE).
