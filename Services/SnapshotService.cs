@@ -25,7 +25,7 @@ public sealed class SnapshotService
             if (NativeMethods.IsCloaked(hWnd))
                 return true;
 
-            long exStyle = NativeMethods.GetWindowLongPtr(hWnd, NativeMethods.GWL_EXSTYLE).ToInt64();
+            long exStyle = NativeMethods.GetWindowLongPtrSafe(hWnd, NativeMethods.GWL_EXSTYLE).ToInt64();
             if ((exStyle & NativeMethods.WS_EX_TOOLWINDOW) != 0)
                 return true;
 
@@ -156,33 +156,53 @@ public sealed class SnapshotService
 
             try
             {
-                dynamic windows = shell.Windows();
-                int count = windows.Count;
-                for (int i = 0; i < count; i++)
-                {
-                    try
-                    {
-                        dynamic? win = windows.Item(i);
-                        if (win == null) continue;
-                        string? url = win.LocationURL as string;
-                        if (string.IsNullOrWhiteSpace(url)) continue;
+                dynamic? windows = shell.Windows();
+                if (windows == null) return result;
 
-                        if (Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) && uri.IsFile)
+                try
+                {
+                    int count = windows.Count;
+                    for (int i = 0; i < count; i++)
+                    {
+                        dynamic? win = null;
+                        try
                         {
-                            long hwndVal = (long)win.HWND;
-                            result[(IntPtr)hwndVal] = uri.LocalPath;
+                            win = windows.Item(i);
+                            if (win == null) continue;
+                            string? url = win.LocationURL as string;
+                            if (string.IsNullOrWhiteSpace(url)) continue;
+
+                            if (Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) && uri.IsFile)
+                            {
+                                long hwndVal = (long)win.HWND;
+                                result[(IntPtr)hwndVal] = uri.LocalPath;
+                            }
+                        }
+                        catch { }
+                        finally
+                        {
+                            ReleaseComObject((object?)win);
                         }
                     }
-                    catch { }
+                }
+                finally
+                {
+                    ReleaseComObject((object?)windows);
                 }
             }
             finally
             {
-                Marshal.FinalReleaseComObject(shell);
+                ReleaseComObject((object?)shell);
             }
         }
         catch { }
 
         return result;
+    }
+
+    private static void ReleaseComObject(object? obj)
+    {
+        if (obj != null && Marshal.IsComObject(obj))
+            Marshal.FinalReleaseComObject(obj);
     }
 }

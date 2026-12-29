@@ -42,9 +42,9 @@ public sealed class RestoreService
                 psi = new ProcessStartInfo
                 {
                     FileName = "explorer.exe",
-                    Arguments = $"\"{entry.TargetPath}\"",
-                    UseShellExecute = true
+                    UseShellExecute = false
                 };
+                psi.ArgumentList.Add(entry.TargetPath);
             }
             else
             {
@@ -58,7 +58,7 @@ public sealed class RestoreService
                 };
             }
 
-            Process.Start(psi);
+            using var _ = Process.Start(psi);
 
             IntPtr newHwnd = await WaitForNewWindowAsync(entry.ProcessName, existingHandles, TimeSpan.FromSeconds(6), ct);
             if (newHwnd != IntPtr.Zero)

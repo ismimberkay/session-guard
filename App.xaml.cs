@@ -19,6 +19,7 @@ public partial class App : System.Windows.Application
     private Mutex? _singleInstanceMutex;
     private EventWaitHandle? _showWindowEvent;
     private CancellationTokenSource? _ipcCts;
+    private Task? _ipcTask;
     private readonly StorageService _storage = new();
     private readonly SnapshotService _snapshotService = new();
     private readonly RestoreService _restoreService = new();
@@ -212,20 +213,25 @@ public partial class App : System.Windows.Application
             var token = _ipcCts.Token;
             var handles = new WaitHandle[] { _showWindowEvent, token.WaitHandle };
 
-            _ = Task.Run(() =>
+            _ipcTask = Task.Run(() =>
             {
-                while (!token.IsCancellationRequested)
+                try
                 {
-                    int signaled = WaitHandle.WaitAny(handles);
-                    if (signaled == 0)
+                    while (!token.IsCancellationRequested)
                     {
-                        Dispatcher.Invoke(() => _mainWindow?.ShowAndFocus(0));
-                    }
-                    else
-                    {
-                        break;
+                        int signaled = WaitHandle.WaitAny(handles);
+                        if (signaled == 0)
+                        {
+                            Dispatcher.Invoke(() => _mainWindow?.ShowAndFocus(0));
+                        }
+                        else
+                        {
+                            break;
+                        }
                     }
                 }
+                catch (ObjectDisposedException) { }
+                catch (OperationCanceledException) { }
             }, token);
         }
         catch { }
@@ -260,6 +266,8 @@ public partial class App : System.Windows.Application
         SystemEvents.SessionEnding -= OnSessionEnding;
 
         _ipcCts?.Cancel();
+        try { _ipcTask?.Wait(500); } catch { }
+        _ipcTask = null;
         _ipcCts?.Dispose();
         _ipcCts = null;
         _showWindowEvent?.Dispose();

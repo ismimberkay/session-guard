@@ -42,8 +42,78 @@ public partial class MainWindow : FluentWindow
     private readonly Action _onOpenFolder;
     private readonly Action _onExitRequested;
 
+    private sealed class RowBinding
+    {
+        public CheckBox Check { get; }
+        public WindowEntry Entry { get; }
+        public Border Card { get; }
+        public Border IconBadge { get; }
+        public UIElement BadgeChild { get; }
+        public StackPanel InfoStack { get; }
+        public TextBlock TitleText { get; }
+        public TextBlock PathText { get; }
+        public Border CoordsPill { get; }
+        public Border StatePill { get; }
+        public TextBlock StatePillText { get; }
+        public bool IsMatched { get; set; } = true;
+
+        public RowBinding(
+            CheckBox check,
+            WindowEntry entry,
+            Border card,
+            Border iconBadge,
+            UIElement badgeChild,
+            StackPanel infoStack,
+            TextBlock titleText,
+            TextBlock pathText,
+            Border coordsPill,
+            Border statePill,
+            TextBlock statePillText)
+        {
+            Check = check;
+            Entry = entry;
+            Card = card;
+            IconBadge = iconBadge;
+            BadgeChild = badgeChild;
+            InfoStack = infoStack;
+            TitleText = titleText;
+            PathText = pathText;
+            CoordsPill = coordsPill;
+            StatePill = statePill;
+            StatePillText = statePillText;
+        }
+    }
+
+    private sealed class MonitorGroupBinding
+    {
+        public string MonitorLabel { get; }
+        public Border HeaderBorder { get; }
+        public TextBlock ChevronText { get; }
+        public TextBlock CountText { get; }
+        public StackPanel ItemsPanel { get; }
+        public List<RowBinding> Rows { get; }
+
+        public MonitorGroupBinding(
+            string monitorLabel,
+            Border headerBorder,
+            TextBlock chevronText,
+            TextBlock countText,
+            StackPanel itemsPanel,
+            List<RowBinding> rows)
+        {
+            MonitorLabel = monitorLabel;
+            HeaderBorder = headerBorder;
+            ChevronText = chevronText;
+            CountText = countText;
+            ItemsPanel = itemsPanel;
+            Rows = rows;
+        }
+    }
+
     private readonly DispatcherTimer _noticeTimer;
-    private readonly List<(CheckBox Check, WindowEntry Entry)> _rowBindings = new();
+    private readonly List<RowBinding> _rowBindings = new();
+    private readonly List<MonitorGroupBinding> _groupBindings = new();
+    private readonly HashSet<string> _collapsedMonitors = new(StringComparer.OrdinalIgnoreCase);
 
     private List<FileInfo> _snapshotFiles = new();
     private string? _selectedFileName;
@@ -51,6 +121,11 @@ public partial class MainWindow : FluentWindow
     private bool _allowClose;
     private bool _isClosing;
     private bool _isRestoring;
+    private bool _isCompactMode;
+    private bool _isCheckingUpdates;
+    private string? _latestReleaseUrl;
+
+    private bool HasActiveFilter => !string.IsNullOrWhiteSpace(WindowSearchBox.Text);
 
     public MainWindow(
         StorageService storage,
@@ -73,6 +148,7 @@ public partial class MainWindow : FluentWindow
         _onExitRequested = onExitRequested;
 
         ShutdownWarningBar.IsOpen = unexpectedShutdown;
+        UpdateStatusText.Text = $"Mevcut sürüm: v{UpdateService.GetCurrentVersion()}";
 
         _noticeTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3.2) };
         _noticeTimer.Tick += (_, _) => DismissNotice();
@@ -229,6 +305,7 @@ public partial class MainWindow : FluentWindow
             {
                 _selectedFileName = null;
                 SidebarLastSavedText.Text = "Son kayıt: yok";
+                UpdateSnapshotNavButtons();
                 if (!preserveCurrentCards) RenderSnapshotContent(null, null);
                 return;
             }
@@ -238,6 +315,7 @@ public partial class MainWindow : FluentWindow
 
             int selIndex = _snapshotFiles.FindIndex(f => f.Name == _selectedFileName);
             SnapshotCombo.SelectedIndex = Math.Max(0, selIndex);
+            UpdateSnapshotNavButtons();
 
             var newestSnap = _storage.LoadSnapshot(_snapshotFiles[0].FullName);
             if (newestSnap != null)
@@ -259,25 +337,59 @@ public partial class MainWindow : FluentWindow
     private void SnapshotCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_isLoadingUi) return;
+        UpdateSnapshotNavButtons();
         if (SnapshotCombo.SelectedItem is ComboBoxItem item && item.Tag is string fileName)
         {
             _selectedFileName = fileName;
             var file = _snapshotFiles.FirstOrDefault(f => f.Name == fileName);
             if (file != null)
+            {
                 RenderSnapshotContent(file, _storage.LoadSnapshot(file.FullName));
+                SessionsScrollViewer.ScrollToTop();
+            }
         }
+    }
+
+    private void PrevSnapshot_Click(object sender, RoutedEventArgs e)
+    {
+        // _snapshotFiles is ordered newest (0) to oldest (Count - 1)
+        if (_isRestoring || _snapshotFiles.Count <= 1) return;
+        int nextIndex = SnapshotCombo.SelectedIndex + 1;
+        if (nextIndex < _snapshotFiles.Count)
+            SnapshotCombo.SelectedIndex = nextIndex;
+    }
+
+    private void NextSnapshot_Click(object sender, RoutedEventArgs e)
+    {
+        // _snapshotFiles is ordered newest (0) to oldest (Count - 1)
+        if (_isRestoring || _snapshotFiles.Count <= 1) return;
+        int nextIndex = SnapshotCombo.SelectedIndex - 1;
+        if (nextIndex >= 0)
+            SnapshotCombo.SelectedIndex = nextIndex;
+    }
+
+    private void UpdateSnapshotNavButtons()
+    {
+        int idx = SnapshotCombo.SelectedIndex;
+        int count = _snapshotFiles.Count;
+        bool canNavigate = !_isRestoring && count > 1 && idx >= 0;
+        PrevSnapshotBtn.IsEnabled = canNavigate && idx < count - 1;
+        NextSnapshotBtn.IsEnabled = canNavigate && idx > 0;
     }
 
     private void RenderSnapshotContent(FileInfo? file, SessionSnapshot? snapshot)
     {
         MonitorsPanel.Children.Clear();
         _rowBindings.Clear();
+        _groupBindings.Clear();
 
         if (file == null || snapshot == null || snapshot.Windows.Count == 0)
         {
             SessionsSubheading.Text = "Henüz kayıtlı oturum bulunamadı. Sol alttan 'Şimdi Yedekle' ile anlık kayıt alabilirsin.";
             SelectedCountText.Text = "0 / 0 öğe seçili";
             RestoreSelectedBtn.IsEnabled = false;
+            ToggleCollapseAllBtn.IsEnabled = false;
+            NoMatchesText.Visibility = Visibility.Collapsed;
             JsonFileLabel.Text = "Seçili kayıt yok";
             JsonTextBox.Text = "{}";
             return;
@@ -287,37 +399,103 @@ public partial class MainWindow : FluentWindow
         SessionsSubheading.Text = $"{snapshot.CapturedAt:dd.MM.yyyy HH:mm:ss} · {snapshot.MonitorCount} Monitör · {snapshot.Windows.Count} Pencere ({kb:F1} KB)";
         JsonFileLabel.Text = file.FullName;
         JsonFileLabel.ToolTip = file.FullName;
-        JsonTextBox.Text = File.Exists(file.FullName) ? File.ReadAllText(file.FullName) : "{}";
+        try
+        {
+            JsonTextBox.Text = File.Exists(file.FullName) ? File.ReadAllText(file.FullName) : "{}";
+        }
+        catch
+        {
+            JsonTextBox.Text = "{}";
+        }
+
+        var headerDefaultBg = new SolidColorBrush(Color.FromArgb(0, 255, 255, 255));
+        var headerHoverBg = new SolidColorBrush(Color.FromArgb(20, 255, 255, 255));
 
         foreach (var group in snapshot.Windows.GroupBy(w => w.MonitorLabel))
         {
-            var headerGrid = new Grid { Margin = new Thickness(2, 10, 2, 6) };
-            headerGrid.Children.Add(new TextBlock
+            string monitorLabel = group.Key;
+            var headerBorder = new Border
             {
-                Text = group.Key.ToUpperInvariant(),
+                Background = headerDefaultBg,
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(6, 5, 8, 5),
+                Margin = new Thickness(0, 8, 0, 4),
+                Cursor = Cursors.Hand
+            };
+            headerBorder.MouseEnter += (_, _) => headerBorder.Background = headerHoverBg;
+            headerBorder.MouseLeave += (_, _) => headerBorder.Background = headerDefaultBg;
+
+            var headerGrid = new Grid();
+            headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var chevronText = new TextBlock
+            {
+                Text = "▾",
+                FontSize = 12,
+                Foreground = new SolidColorBrush(Color.FromArgb(180, 255, 255, 255)),
+                VerticalAlignment = VerticalAlignment.Center,
+                Width = 16
+            };
+            Grid.SetColumn(chevronText, 0);
+
+            var titleText = new TextBlock
+            {
+                Text = monitorLabel.ToUpperInvariant(),
                 FontSize = 11.5,
                 FontWeight = FontWeights.SemiBold,
-                Foreground = new SolidColorBrush(Color.FromArgb(165, 255, 255, 255))
-            });
-            headerGrid.Children.Add(new TextBlock
+                Foreground = new SolidColorBrush(Color.FromArgb(175, 255, 255, 255)),
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+            Grid.SetColumn(titleText, 1);
+
+            var countText = new TextBlock
             {
                 Text = $"{group.Count()} pencere",
                 FontSize = 11.5,
-                Foreground = new SolidColorBrush(Color.FromArgb(135, 255, 255, 255)),
-                HorizontalAlignment = HorizontalAlignment.Right
-            });
-            MonitorsPanel.Children.Add(headerGrid);
+                Foreground = new SolidColorBrush(Color.FromArgb(140, 255, 255, 255)),
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(8, 0, 0, 0)
+            };
+            Grid.SetColumn(countText, 2);
+
+            headerGrid.Children.Add(chevronText);
+            headerGrid.Children.Add(titleText);
+            headerGrid.Children.Add(countText);
+            headerBorder.Child = headerGrid;
+
+            var itemsPanel = new StackPanel();
+            var groupRows = new List<RowBinding>();
 
             foreach (var entry in group)
             {
-                MonitorsPanel.Children.Add(BuildWindowCard(entry));
+                var row = BuildWindowCard(entry);
+                ApplyCardDensity(row, _isCompactMode);
+                groupRows.Add(row);
+                itemsPanel.Children.Add(row.Card);
             }
+
+            var groupBinding = new MonitorGroupBinding(
+                monitorLabel,
+                headerBorder,
+                chevronText,
+                countText,
+                itemsPanel,
+                groupRows);
+            _groupBindings.Add(groupBinding);
+
+            headerBorder.MouseLeftButtonUp += (_, _) => ToggleMonitorGroup(monitorLabel);
+
+            MonitorsPanel.Children.Add(headerBorder);
+            MonitorsPanel.Children.Add(itemsPanel);
         }
 
-        UpdateSelectionCount();
+        ApplyFilter();
     }
 
-    private Border BuildWindowCard(WindowEntry entry)
+    private RowBinding BuildWindowCard(WindowEntry entry)
     {
         var defaultBg = new SolidColorBrush(Color.FromArgb(20, 255, 255, 255));
         var hoverBg = new SolidColorBrush(Color.FromArgb(34, 255, 255, 255));
@@ -345,12 +523,14 @@ public partial class MainWindow : FluentWindow
         var cb = new CheckBox
         {
             IsChecked = true,
+            MinHeight = 0,
+            MinWidth = 0,
+            Padding = new Thickness(0),
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 0, 10, 0)
         };
         cb.Checked += (_, _) => { card.Opacity = 1.0; UpdateSelectionCount(); };
         cb.Unchecked += (_, _) => { card.Opacity = 0.52; UpdateSelectionCount(); };
-        _rowBindings.Add((cb, entry));
         Grid.SetColumn(cb, 0);
 
         var badgeBg = entry.Type == "explorer"
@@ -383,20 +563,21 @@ public partial class MainWindow : FluentWindow
             CornerRadius = new CornerRadius(7),
             Background = new SolidColorBrush(badgeBg),
             Margin = new Thickness(0, 0, 12, 0),
+            VerticalAlignment = VerticalAlignment.Center,
             Child = badgeChild
         };
         Grid.SetColumn(iconBadge, 1);
 
         var infoStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
-        infoStack.Children.Add(new TextBlock
+        var titleText = new TextBlock
         {
             Text = entry.Title,
             ToolTip = entry.Title,
             FontSize = 13.5,
             FontWeight = FontWeights.Medium,
             TextTrimming = TextTrimming.CharacterEllipsis
-        });
-        infoStack.Children.Add(new TextBlock
+        };
+        var pathText = new TextBlock
         {
             Text = entry.TargetPath,
             ToolTip = entry.TargetPath,
@@ -405,14 +586,17 @@ public partial class MainWindow : FluentWindow
             Foreground = new SolidColorBrush(Color.FromArgb(135, 255, 255, 255)),
             TextTrimming = TextTrimming.CharacterEllipsis,
             Margin = new Thickness(0, 2, 0, 0)
-        });
+        };
+        infoStack.Children.Add(titleText);
+        infoStack.Children.Add(pathText);
         Grid.SetColumn(infoStack, 2);
 
         var metaPanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        metaPanel.Children.Add(CreatePill(
+        var coordsPill = CreatePill(
             $"{entry.Placement.X},{entry.Placement.Y} · {entry.Placement.Width}×{entry.Placement.Height}",
             Color.FromArgb(18, 255, 255, 255),
-            Color.FromArgb(190, 255, 255, 255)));
+            Color.FromArgb(190, 255, 255, 255));
+        metaPanel.Children.Add(coordsPill);
 
         string stateLabel = entry.Type == "explorer" ? "Explorer" : entry.Placement.WindowState;
         Color pillBg = entry.Type == "explorer"
@@ -421,7 +605,9 @@ public partial class MainWindow : FluentWindow
         Color pillFg = entry.Type == "explorer"
             ? Color.FromRgb(255, 211, 92)
             : (entry.Placement.WindowState == "Maximized" ? Color.FromRgb(96, 205, 255) : Color.FromArgb(190, 255, 255, 255));
-        metaPanel.Children.Add(CreatePill(stateLabel, pillBg, pillFg));
+        var statePill = CreatePill(stateLabel, pillBg, pillFg);
+        var statePillText = (TextBlock)statePill.Child;
+        metaPanel.Children.Add(statePill);
         Grid.SetColumn(metaPanel, 3);
 
         grid.Children.Add(cb);
@@ -436,7 +622,182 @@ public partial class MainWindow : FluentWindow
             cb.IsChecked = !(cb.IsChecked ?? false);
         };
 
-        return card;
+        var binding = new RowBinding(
+            cb,
+            entry,
+            card,
+            iconBadge,
+            badgeChild,
+            infoStack,
+            titleText,
+            pathText,
+            coordsPill,
+            statePill,
+            statePillText);
+        _rowBindings.Add(binding);
+
+        return binding;
+    }
+
+    private static void ApplyCardDensity(RowBinding row, bool compact)
+    {
+        if (compact)
+        {
+            row.Card.Padding = new Thickness(10, 4, 10, 4);
+            row.Card.Margin = new Thickness(0, 0, 0, 3);
+            row.Card.CornerRadius = new CornerRadius(6);
+
+            row.Check.Margin = new Thickness(0, 0, 8, 0);
+
+            row.IconBadge.Width = 22;
+            row.IconBadge.Height = 22;
+            row.IconBadge.CornerRadius = new CornerRadius(5);
+            row.IconBadge.Margin = new Thickness(0, 0, 8, 0);
+            if (row.BadgeChild is SymbolIcon si) si.FontSize = 12;
+            else if (row.BadgeChild is TextBlock tb) tb.FontSize = 9.5;
+
+            row.InfoStack.Margin = new Thickness(0, 0, 8, 0);
+            row.TitleText.FontSize = 12.5;
+            row.TitleText.ToolTip = string.IsNullOrWhiteSpace(row.Entry.TargetPath)
+                ? $"{row.Entry.Title}\n{row.Entry.ProcessName}"
+                : $"{row.Entry.Title}\n{row.Entry.ProcessName} · {row.Entry.TargetPath}";
+            row.PathText.Visibility = Visibility.Collapsed;
+            row.CoordsPill.Visibility = Visibility.Collapsed;
+
+            row.StatePill.Padding = new Thickness(6, 2, 6, 2);
+            row.StatePillText.FontSize = 10.5;
+        }
+        else
+        {
+            row.Card.Padding = new Thickness(12, 10, 12, 10);
+            row.Card.Margin = new Thickness(0, 0, 0, 6);
+            row.Card.CornerRadius = new CornerRadius(8);
+
+            row.Check.Margin = new Thickness(0, 0, 10, 0);
+
+            row.IconBadge.Width = 34;
+            row.IconBadge.Height = 34;
+            row.IconBadge.CornerRadius = new CornerRadius(7);
+            row.IconBadge.Margin = new Thickness(0, 0, 12, 0);
+            if (row.BadgeChild is SymbolIcon si) si.FontSize = 17;
+            else if (row.BadgeChild is TextBlock tb) tb.FontSize = 12;
+
+            row.InfoStack.Margin = new Thickness(0, 0, 12, 0);
+            row.TitleText.FontSize = 13.5;
+            row.TitleText.ToolTip = row.Entry.Title;
+            row.PathText.Visibility = Visibility.Visible;
+            row.CoordsPill.Visibility = Visibility.Visible;
+
+            row.StatePill.Padding = new Thickness(7, 3, 7, 3);
+            row.StatePillText.FontSize = 11;
+        }
+    }
+
+    private void WindowSearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        ApplyFilter();
+    }
+
+    private void ToggleMonitorGroup(string monitorLabel)
+    {
+        if (HasActiveFilter) return;
+
+        if (!_collapsedMonitors.Add(monitorLabel))
+            _collapsedMonitors.Remove(monitorLabel);
+
+        ApplyFilter();
+    }
+
+    private void ToggleCollapseAll_Click(object sender, RoutedEventArgs e)
+    {
+        var visibleGroups = _groupBindings.Where(g => g.HeaderBorder.Visibility == Visibility.Visible).ToList();
+        if (visibleGroups.Count == 0) return;
+
+        bool allCollapsed = visibleGroups.All(g => _collapsedMonitors.Contains(g.MonitorLabel));
+        foreach (var group in visibleGroups)
+        {
+            if (allCollapsed)
+                _collapsedMonitors.Remove(group.MonitorLabel);
+            else
+                _collapsedMonitors.Add(group.MonitorLabel);
+        }
+
+        ApplyFilter();
+    }
+
+    private void CompactModeBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _isCompactMode = !_isCompactMode;
+        CompactModeBtn.Appearance = _isCompactMode ? ControlAppearance.Primary : ControlAppearance.Secondary;
+
+        foreach (var row in _rowBindings)
+            ApplyCardDensity(row, _isCompactMode);
+    }
+
+    private void SessionsScrollViewer_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (sender is not ScrollViewer sv || sv.ScrollableHeight <= 0) return;
+
+        double step = 120.0 * (e.Delta / 120.0);
+        double targetOffset = Math.Clamp(sv.VerticalOffset - step, 0, sv.ScrollableHeight);
+        sv.ScrollToVerticalOffset(targetOffset);
+        e.Handled = true;
+    }
+
+    private void ApplyFilter()
+    {
+        string query = (WindowSearchBox.Text ?? "").Trim();
+        bool filtering = query.Length > 0;
+        int totalMatched = 0;
+
+        foreach (var group in _groupBindings)
+        {
+            int matchedInGroup = 0;
+            foreach (var row in group.Rows)
+            {
+                bool matches = !filtering || MatchesFilter(row.Entry, query);
+                row.IsMatched = matches;
+                row.Card.Visibility = matches ? Visibility.Visible : Visibility.Collapsed;
+                if (matches) matchedInGroup++;
+            }
+
+            totalMatched += matchedInGroup;
+
+            bool showGroup = !filtering || matchedInGroup > 0;
+            group.HeaderBorder.Visibility = showGroup ? Visibility.Visible : Visibility.Collapsed;
+            group.HeaderBorder.Cursor = filtering ? Cursors.Arrow : Cursors.Hand;
+
+            // Temporarily auto-expand groups with matches while searching without overwriting user collapse state
+            bool isCollapsed = !filtering && _collapsedMonitors.Contains(group.MonitorLabel);
+            group.ItemsPanel.Visibility = showGroup && !isCollapsed ? Visibility.Visible : Visibility.Collapsed;
+            group.ChevronText.Text = isCollapsed ? "▸" : "▾";
+            group.CountText.Text = filtering
+                ? $"{matchedInGroup} / {group.Rows.Count} pencere"
+                : $"{group.Rows.Count} pencere";
+        }
+
+        NoMatchesText.Visibility = _groupBindings.Count > 0 && filtering && totalMatched == 0
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+        UpdateCollapseAllButton();
+        UpdateSelectionCount();
+    }
+
+    private static bool MatchesFilter(WindowEntry entry, string query)
+    {
+        return (entry.Title?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
+               || (entry.ProcessName?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
+               || (entry.TargetPath?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
+               || (entry.MonitorLabel?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false);
+    }
+
+    private void UpdateCollapseAllButton()
+    {
+        var visibleGroups = _groupBindings.Where(g => g.HeaderBorder.Visibility == Visibility.Visible).ToList();
+        ToggleCollapseAllBtn.IsEnabled = visibleGroups.Count > 0 && !HasActiveFilter;
+        bool allCollapsed = !HasActiveFilter && visibleGroups.Count > 0 && visibleGroups.All(g => _collapsedMonitors.Contains(g.MonitorLabel));
+        ToggleCollapseAllBtn.Content = allCollapsed ? "Tümünü Genişlet" : "Tümünü Daralt";
     }
 
     private static bool IsInsideCheckBox(DependencyObject? dep)
@@ -476,20 +837,38 @@ public partial class MainWindow : FluentWindow
 
     private void SelectAll_Click(object sender, RoutedEventArgs e)
     {
-        foreach (var (cb, _) in _rowBindings) cb.IsChecked = true;
+        bool filtering = HasActiveFilter;
+        foreach (var row in _rowBindings)
+        {
+            if (!filtering || row.IsMatched)
+                row.Check.IsChecked = true;
+        }
         UpdateSelectionCount();
     }
 
     private void SelectNone_Click(object sender, RoutedEventArgs e)
     {
-        foreach (var (cb, _) in _rowBindings) cb.IsChecked = false;
+        bool filtering = HasActiveFilter;
+        foreach (var row in _rowBindings)
+        {
+            if (!filtering || row.IsMatched)
+                row.Check.IsChecked = false;
+        }
         UpdateSelectionCount();
     }
 
     private void UpdateSelectionCount()
     {
         int selected = _rowBindings.Count(x => x.Check.IsChecked == true);
-        SelectedCountText.Text = $"{selected} / {_rowBindings.Count} öğe seçili";
+        if (HasActiveFilter)
+        {
+            int visible = _rowBindings.Count(x => x.IsMatched);
+            SelectedCountText.Text = $"{selected} / {_rowBindings.Count} öğe seçili (filtre: {visible})";
+        }
+        else
+        {
+            SelectedCountText.Text = $"{selected} / {_rowBindings.Count} öğe seçili";
+        }
         RestoreSelectedBtn.IsEnabled = selected > 0;
     }
 
@@ -502,6 +881,7 @@ public partial class MainWindow : FluentWindow
         _isRestoring = true;
         RestoreSelectedBtn.IsEnabled = false;
         SnapshotCombo.IsEnabled = false;
+        UpdateSnapshotNavButtons();
         RestoreStatusText.Text = $"{selected.Count} pencere geri yükleniyor...";
 
         try
@@ -525,6 +905,7 @@ public partial class MainWindow : FluentWindow
         {
             _isRestoring = false;
             SnapshotCombo.IsEnabled = true;
+            UpdateSnapshotNavButtons();
             UpdateSelectionCount();
         }
     }
@@ -670,5 +1051,57 @@ public partial class MainWindow : FluentWindow
             ShowNotice("JSON panoya kopyalandı.", InfoBarSeverity.Success);
         }
         catch { }
+    }
+
+    private async void CheckUpdates_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isCheckingUpdates) return;
+
+        _isCheckingUpdates = true;
+        _latestReleaseUrl = null;
+        OpenReleaseBtn.Visibility = Visibility.Collapsed;
+        CheckUpdatesBtn.IsEnabled = false;
+        CheckUpdatesBtn.Content = "Kontrol ediliyor...";
+        UpdateStatusText.Text = $"Mevcut sürüm: v{UpdateService.GetCurrentVersion()} · Kontrol ediliyor...";
+
+        try
+        {
+            var result = await UpdateService.CheckForUpdatesAsync();
+            UpdateStatusText.Text = $"Mevcut sürüm: v{result.CurrentVersion} · {result.Message}";
+
+            string? safeUrl = UpdateService.SanitizeReleaseUrl(result.ReleaseUrl);
+            if (result.Status == UpdateService.StatusUpdateAvailable && safeUrl != null)
+            {
+                _latestReleaseUrl = safeUrl;
+                OpenReleaseBtn.Visibility = Visibility.Visible;
+            }
+
+            var severity = result.Status switch
+            {
+                UpdateService.StatusUpToDate => InfoBarSeverity.Success,
+                UpdateService.StatusUpdateAvailable => InfoBarSeverity.Informational,
+                UpdateService.StatusNoRelease => InfoBarSeverity.Informational,
+                _ => InfoBarSeverity.Error
+            };
+            ShowNotice(result.Message, severity);
+        }
+        catch (Exception ex)
+        {
+            string msg = $"Güncelleme kontrolü başarısız: {ex.Message}";
+            UpdateStatusText.Text = $"Mevcut sürüm: v{UpdateService.GetCurrentVersion()} · {msg}";
+            ShowNotice(msg, InfoBarSeverity.Error);
+        }
+        finally
+        {
+            _isCheckingUpdates = false;
+            CheckUpdatesBtn.IsEnabled = true;
+            CheckUpdatesBtn.Content = "Güncelleme Kontrol Et";
+        }
+    }
+
+    private void OpenRelease_Click(object sender, RoutedEventArgs e)
+    {
+        if (!UpdateService.OpenReleaseUrl(_latestReleaseUrl))
+            ShowNotice("Sürüm bağlantısı açılamadı.", InfoBarSeverity.Error);
     }
 }

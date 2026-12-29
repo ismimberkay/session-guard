@@ -101,8 +101,14 @@ public sealed class StorageService
 
     public string SaveSnapshot(SessionSnapshot snapshot, int maxSnapshots)
     {
-        string fileName = $"snapshot-{snapshot.CapturedAt:yyyy-MM-dd_HH-mm-ss}.json";
-        string fullPath = Path.Combine(SnapshotsDir, fileName);
+        string baseName = $"snapshot-{snapshot.CapturedAt:yyyy-MM-dd_HH-mm-ss}";
+        string fullPath = Path.Combine(SnapshotsDir, $"{baseName}.json");
+        int suffix = 1;
+        while (File.Exists(fullPath))
+        {
+            fullPath = Path.Combine(SnapshotsDir, $"{baseName}_{suffix:D2}.json");
+            suffix++;
+        }
         WriteAtomicJson(fullPath, snapshot);
         PruneSnapshots(maxSnapshots);
         return fullPath;
@@ -142,10 +148,18 @@ public sealed class StorageService
 
     private static void WriteAtomicJson<T>(string targetPath, T data)
     {
-        string tmpPath = targetPath + ".tmp";
+        string tmpPath = $"{targetPath}.{Guid.NewGuid():N}.tmp";
         string json = JsonSerializer.Serialize(data, JsonOptions);
-        File.WriteAllText(tmpPath, json);
-        File.Move(tmpPath, targetPath, overwrite: true);
+        try
+        {
+            File.WriteAllText(tmpPath, json);
+            File.Move(tmpPath, targetPath, overwrite: true);
+        }
+        catch
+        {
+            try { if (File.Exists(tmpPath)) File.Delete(tmpPath); } catch { }
+            throw;
+        }
     }
 
     private static string GetExpectedStartupCommand()

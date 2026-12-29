@@ -68,8 +68,18 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
 
+    [DllImport("user32.dll", EntryPoint = "GetWindowLong")]
+    private static extern int GetWindowLong32(IntPtr hWnd, int nIndex);
+
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtr")]
-    public static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
+    private static extern IntPtr GetWindowLongPtr64(IntPtr hWnd, int nIndex);
+
+    public static IntPtr GetWindowLongPtrSafe(IntPtr hWnd, int nIndex)
+    {
+        return IntPtr.Size == 4
+            ? new IntPtr(GetWindowLong32(hWnd, nIndex))
+            : GetWindowLongPtr64(hWnd, nIndex);
+    }
 
     [DllImport("user32.dll")]
     public static extern bool GetWindowPlacement(IntPtr hWnd, ref WINDOWPLACEMENT lpwndpl);

@@ -173,11 +173,37 @@
                                            TextWrapping="Wrap"
                                            Margin="0,3,0,0" />
                             </StackPanel>
-                            <ComboBox x:Name="SnapshotCombo"
-                                      Grid.Column="1"
-                                      Width="235"
-                                      VerticalAlignment="Center"
-                                      SelectionChanged="SnapshotCombo_SelectionChanged" />
+                            <StackPanel Grid.Column="1"
+                                        Orientation="Horizontal"
+                                        VerticalAlignment="Center">
+                                <ui:Button x:Name="PrevSnapshotBtn"
+                                           Content="‹"
+                                           ToolTip="Önceki kayıt"
+                                           Appearance="Secondary"
+                                           Width="30"
+                                           Height="34"
+                                           Padding="0,0,0,2"
+                                           FontSize="17"
+                                           Margin="0,0,4,0"
+                                           IsEnabled="False"
+                                           Click="PrevSnapshot_Click" />
+                                <ComboBox x:Name="SnapshotCombo"
+                                          Width="220"
+                                          MaxDropDownHeight="320"
+                                          VerticalAlignment="Center"
+                                          SelectionChanged="SnapshotCombo_SelectionChanged" />
+                                <ui:Button x:Name="NextSnapshotBtn"
+                                           Content="›"
+                                           ToolTip="Sonraki kayıt"
+                                           Appearance="Secondary"
+                                           Width="30"
+                                           Height="34"
+                                           Padding="0,0,0,2"
+                                           FontSize="17"
+                                           Margin="4,0,0,0"
+                                           IsEnabled="False"
+                                           Click="NextSnapshot_Click" />
+                            </StackPanel>
                         </Grid>
 
                         <!-- Unexpected Shutdown Banner + Selection Toolbar -->
@@ -189,6 +215,41 @@
                                         IsOpen="False"
                                         IsClosable="True"
                                         Margin="0,0,0,10" />
+
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <ui:TextBox x:Name="WindowSearchBox"
+                                            Grid.Column="0"
+                                            PlaceholderText="Pencere, uygulama veya yol ara..."
+                                            Icon="{ui:SymbolIcon Search24}"
+                                            ClearButtonEnabled="True"
+                                            Height="34"
+                                            TextChanged="WindowSearchBox_TextChanged" />
+                                <ui:Button x:Name="ToggleCollapseAllBtn"
+                                           Grid.Column="1"
+                                           Content="Tümünü Daralt"
+                                           Appearance="Secondary"
+                                           Height="34"
+                                           Padding="10,0"
+                                           FontSize="12"
+                                           Margin="8,0,0,0"
+                                           IsEnabled="False"
+                                           Click="ToggleCollapseAll_Click" />
+                                <ui:Button x:Name="CompactModeBtn"
+                                           Grid.Column="2"
+                                           Content="Kompakt"
+                                           ToolTip="Kart yoğunluğunu değiştir (Normal / Kompakt)"
+                                           Appearance="Secondary"
+                                           Height="34"
+                                           Padding="10,0"
+                                           FontSize="12"
+                                           Margin="6,0,0,0"
+                                           Click="CompactModeBtn_Click" />
+                            </Grid>
 
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -217,10 +278,21 @@
                         </StackPanel>
 
                         <!-- Scrollable Monitor Groups -->
-                        <ScrollViewer Grid.Row="2"
+                        <ScrollViewer x:Name="SessionsScrollViewer"
+                                      Grid.Row="2"
                                       VerticalScrollBarVisibility="Auto"
-                                      Padding="22,0,26,12">
-                            <StackPanel x:Name="MonitorsPanel" />
+                                      Padding="22,0,26,12"
+                                      PreviewMouseWheel="SessionsScrollViewer_PreviewMouseWheel">
+                            <StackPanel>
+                                <StackPanel x:Name="MonitorsPanel" />
+                                <TextBlock x:Name="NoMatchesText"
+                                           Text="Arama ölçütüne uyan pencere bulunamadı."
+                                           FontSize="13"
+                                           Foreground="#90FFFFFF"
+                                           HorizontalAlignment="Center"
+                                           Margin="0,24,0,24"
+                                           Visibility="Collapsed" />
+                            </StackPanel>
                         </ScrollViewer>
 
                         <!-- Bottom Restore Action Bar -->
@@ -318,7 +390,7 @@
                                                  Unchecked="SettingToggle_Changed" />
                             </ui:CardControl>
 
-                            <ui:CardControl Icon="{ui:SymbolIcon DismissCircle24}" Margin="0,0,0,14">
+                            <ui:CardControl Icon="{ui:SymbolIcon DismissCircle24}" Margin="0,0,0,8">
                                 <ui:CardControl.Header>
                                     <StackPanel Margin="0,0,14,0">
                                         <TextBlock Text="Kapatınca (X) Uygulamayı Komple Kapat" FontSize="14" FontWeight="Medium" TextWrapping="Wrap" />
@@ -328,6 +400,35 @@
                                 <ui:ToggleSwitch x:Name="CloseToExitToggle"
                                                  Checked="SettingToggle_Changed"
                                                  Unchecked="SettingToggle_Changed" />
+                            </ui:CardControl>
+
+                            <ui:CardControl Icon="{ui:SymbolIcon ArrowSync24}" Margin="0,0,0,14">
+                                <ui:CardControl.Header>
+                                    <StackPanel Margin="0,0,14,0">
+                                        <TextBlock Text="Güncellemeler" FontSize="14" FontWeight="Medium" TextWrapping="Wrap" />
+                                        <TextBlock x:Name="UpdateStatusText"
+                                                   Text="Mevcut sürüm: v1.0.0"
+                                                   FontSize="12"
+                                                   Foreground="#9AFFFFFF"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </ui:CardControl.Header>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <ui:Button x:Name="OpenReleaseBtn"
+                                               Content="Sürümü Aç"
+                                               Icon="{ui:SymbolIcon Open24}"
+                                               Appearance="Secondary"
+                                               Margin="0,0,8,0"
+                                               Height="34"
+                                               Visibility="Collapsed"
+                                               Click="OpenRelease_Click" />
+                                    <ui:Button x:Name="CheckUpdatesBtn"
+                                               Content="Güncelleme Kontrol Et"
+                                               Appearance="Secondary"
+                                               Height="34"
+                                               Click="CheckUpdates_Click" />
+                                </StackPanel>
                             </ui:CardControl>
 
                             <!-- Blacklist Card -->
