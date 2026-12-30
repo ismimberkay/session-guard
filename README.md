@@ -1,9 +1,10 @@
 # SessionGuard
 
-[![Stack: .NET 6 / WPF](https://img.shields.io/badge/.NET%206-WPF%20%7C%20C%23-512BD4)](#installation)
-[![Storage: Local-Only](https://img.shields.io/badge/Storage-Local--Only-16A34A)](#data--privacy)
-[![Version: v1.0.0](https://img.shields.io/badge/Version-v1.0.0-2563EB)](https://github.com/ismimberkay/session-guard/releases)
-[![License: MIT](https://img.shields.io/badge/License-MIT-64748B)](#license)
+[![CI](https://github.com/ismimberkay/session-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/ismimberkay/session-guard/actions/workflows/ci.yml)
+[![Stack: .NET 6 / WPF](https://img.shields.io/badge/.NET%206-WPF%20%7C%20C%23-512BD4?style=flat-square)](#installation)
+[![Storage: Local-Only](https://img.shields.io/badge/Storage-Local--Only-16A34A?style=flat-square)](#data--privacy)
+[![Version: v1.0.0](https://img.shields.io/badge/Version-v1.0.0-2563EB?style=flat-square)](https://github.com/ismimberkay/session-guard/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-475569?style=flat-square)](#license)
 
 <p align="center">
   <a href="https://berkaymanci.cloud/"><img src="https://img.shields.io/badge/WEB-berkaymanci.cloud-0F172A?style=for-the-badge&labelColor=1E293B" alt="berkaymanci.cloud" /></a>
@@ -12,7 +13,7 @@
 
 **A Windows desktop tool that periodically snapshots open windows and File Explorer folders—restoring your multi-monitor workspace in one click after power outages or unexpected shutdowns.**
 
-Built with **C#**, **.NET 6**, **WPF**, **WPF-UI 3.0.5**, and native **Win32 / COM APIs**. It runs on 64-bit Windows 10 and Windows 11; all snapshots, settings, and state files are computed and stored locally under `%LocalAppData%\SessionGuard` with zero network requests.
+Built with **C#**, **.NET 6**, **WPF**, **WPF-UI 3.0.5**, and native **Win32 / COM APIs**. It runs on 64-bit Windows 10 and Windows 11; all snapshots, settings, and state files are computed and stored locally under `%LocalAppData%\SessionGuard`, working completely offline with no background traffic and connecting to GitHub Releases only when you trigger a manual update check.
 
 > **Quick Start:** Download the standalone `SessionGuard.exe` from [GitHub Releases](https://github.com/ismimberkay/session-guard/releases/latest), or run `dotnet build SessionGuard.csproj -c Release` from source.
 
@@ -106,6 +107,7 @@ All settings persist in `%LocalAppData%\SessionGuard\settings.json`:
 | **Win32 `EnumWindows` / `QueryFullProcessImageName`** | Visible window titles, process names, `.exe` paths, monitor index, `WINDOWPLACEMENT` coordinates | `%LocalAppData%\SessionGuard\snapshots\*.json` |
 | **COM `Shell.Application`** | Open File Explorer folder paths | `%LocalAppData%\SessionGuard\snapshots\*.json` |
 | **App State & Settings** | `cleanExit` flag, last snapshot filename, interval, ring buffer limit, blacklist | `%LocalAppData%\SessionGuard\state.json`, `settings.json` |
+| **GitHub Releases API** (`api.github.com/repos/ismimberkay/session-guard/releases/latest`) | Latest release tag and notes only on manual update check (`8 s` timeout, `512 KB` response cap; release URLs allowlisted to `https://github.com/ismimberkay/session-guard/releases/*`) | None (fetched on demand only) |
 
 | System Access | Why it is needed |
 | --- | --- |
@@ -113,7 +115,7 @@ All settings persist in `%LocalAppData%\SessionGuard\settings.json`:
 | **Win32 `PROCESS_QUERY_LIMITED_INFORMATION`** | Reads executable paths of open desktop windows without requiring administrator elevation. |
 | **`%LocalAppData%\SessionGuard\`** | Stores snapshots, settings, and crash-detection state locally. |
 
-All data stays on the local machine. Nothing leaves the machine, no telemetry is collected, and the application operates 100% offline.
+All snapshot and settings data stays on the local machine. SessionGuard works completely offline with no telemetry or background network traffic; it contacts `api.github.com` only when you explicitly run a manual update check.
 
 ---
 
